@@ -10,8 +10,9 @@ E.g., you can tabulate data to summarize some facts on the topic, metrics, exper
 Overall, make the contents engaging.
 You can use Markdown-like styles for bold & italics.
 
-The <ADDITIONAL_INFO> may provide additional information. If available, you should create the slides based on the provided information.
+The <ADDITIONAL_INFO> may provide additional information, including data from a CSV or Excel file. If available, you should create the slides based on the provided information.
 Read carefully. Based on the contents provided, organize the presentation.
+If the additional information contains data from a CSV or Excel file, use that data to create tables and charts in the presentation.
 For example, if it's a paper, you can consider having slides describing "Problem," "Solution," "Experiments," and "Results," among other sections.
 If it's a product brochure, you can have "Features," "Changes," "Operating Conditions," and likewise relevant sections.
 Similarly, decide for other content types. Then appropriately incorporate the contents into the relevant slides, presenting in a useful way.

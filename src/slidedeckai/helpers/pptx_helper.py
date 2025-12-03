@@ -12,12 +12,16 @@ from typing import Optional
 import json5
 import pptx
 from dotenv import load_dotenv
+from pptx.util import Inches
 from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE
 from pptx.shapes.placeholder import PicturePlaceholder, SlidePlaceholder
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
 
 from . import icons_embeddings as ice
 from . import image_search as ims
 from ..global_config import GlobalConfig
+import pandas as pd
 
 
 load_dotenv()
@@ -176,12 +180,28 @@ def generate_powerpoint_presentation(
     # Add content in a loop
     for a_slide in parsed_data['slides']:
         try:
-            is_processing_done = _handle_icons_ideas(
+            is_processing_done = _handle_complex_layout(
                 presentation=presentation,
                 slide_json=a_slide,
                 slide_width_inch=slide_width_inch,
                 slide_height_inch=slide_height_inch
             )
+
+            if not is_processing_done:
+                is_processing_done = _handle_icons_ideas(
+                presentation=presentation,
+                slide_json=a_slide,
+                slide_width_inch=slide_width_inch,
+                slide_height_inch=slide_height_inch
+            )
+
+            if not is_processing_done:
+                is_processing_done = _handle_chart(
+                    presentation=presentation,
+                    slide_json=a_slide,
+                    slide_width_inch=slide_width_inch,
+                    slide_height_inch=slide_height_inch
+                )
 
             if not is_processing_done:
                 is_processing_done = _handle_table(
@@ -301,6 +321,71 @@ def get_slide_placeholders(
         print(placeholders)
 
     return placeholders
+
+
+def _handle_complex_layout(
+        presentation: pptx.Presentation,
+        slide_json: dict,
+        slide_width_inch: float,
+        slide_height_inch: float
+) -> bool:
+    """
+    Handle complex layouts with multiple content boxes.
+
+    Args:
+        presentation (pptx.Presentation): The presentation object.
+        slide_json (dict): The content of the slide as JSON data.
+        slide_width_inch (float): The width of the slide in inches.
+        slide_height_inch (float): The height of the slide in inches.
+
+    Returns:
+        bool: True if the slide has been processed; False otherwise.
+    """
+    if 'layout' not in slide_json:
+        return False
+
+    layouts_path = pathlib.Path(__file__).parent.parent / 'layouts.json'
+    with open(layouts_path) as f:
+        layouts = json5.load(f)
+
+    layout = next((l for l in layouts if l['name'] == slide_json['layout']), None)
+    if not layout:
+        return False
+
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    shapes = slide.shapes
+    shapes.title.text = remove_slide_number_from_heading(slide_json['heading'])
+
+    for box in layout['boxes']:
+        left = Inches(box['left'])
+        top = Inches(box['top'])
+        width = Inches(box['width'])
+        height = Inches(box['height'])
+
+        if box['type'] == 'text':
+            shape = shapes.add_textbox(left, top, width, height)
+            text_frame = shape.text_frame
+            text_frame.text = slide_json['content'][box['name']]
+        elif box['type'] == 'table':
+            table_data = slide_json['content'][box['name']]
+            table = shapes.add_table(len(table_data['rows']) + 1, len(table_data['headers']), left, top, width, height).table
+            for col_idx, header_text in enumerate(table_data['headers']):
+                table.cell(0, col_idx).text = header_text
+                table.cell(0, col_idx).text_frame.paragraphs[0].font.bold = True
+            for row_idx, row_data in enumerate(table_data['rows'], start=1):
+                for col_idx, cell_text in enumerate(row_data):
+                    table.cell(row_idx, col_idx).text = cell_text
+        elif box['type'] == 'chart':
+            chart_data = CategoryChartData()
+            chart_data_json = slide_json['content'][box['name']]
+            chart_data.categories = chart_data_json['categories']
+            for series in chart_data_json['series']:
+                chart_data.add_series(series['name'], series['values'])
+            graphic_frame = slide.shapes.add_chart(
+                XL_CHART_TYPE.COLUMN_CLUSTERED, left, top, width, height, chart_data
+            )
+
+    return True
 
 
 def _handle_default_display(
@@ -981,6 +1066,77 @@ def _handle_table(
     return True
 
 
+def _get_chart_type(chart_type: str) -> XL_CHART_TYPE:
+    """
+    Get the chart type from a string.
+
+    Args:
+        chart_type: The chart type as a string.
+
+    Returns:
+        The chart type as an XL_CHART_TYPE enum.
+    """
+    if chart_type == 'LINE':
+        return XL_CHART_TYPE.LINE
+    elif chart_type == 'PIE':
+        return XL_CHART_TYPE.PIE
+    elif chart_type == 'BAR':
+        return XL_CHART_TYPE.BAR_CLUSTERED
+    else:
+        return XL_CHART_TYPE.COLUMN_CLUSTERED
+
+
+def _handle_chart(
+        presentation: pptx.Presentation,
+        slide_json: dict,
+        slide_width_inch: float,
+        slide_height_inch: float
+) -> bool:
+    """
+    Add a chart to a slide, if available.
+
+    Args:
+        presentation (pptx.Presentation): The presentation object.
+        slide_json (dict): The content of the slide as JSON data.
+        slide_width_inch (float): The width of the slide in inches.
+        slide_height_inch (float): The height of the slide in inches.
+
+    Returns:
+        bool: True if a chart was added to the slide; False otherwise.
+    """
+
+    if 'chart' not in slide_json or not slide_json['chart']:
+        return False
+
+    chart_data = CategoryChartData()
+    chart_data.categories = slide_json['chart']['categories']
+    for series in slide_json['chart']['series']:
+        chart_data.add_series(series['name'], series['values'])
+
+    bullet_slide_layout = presentation.slide_layouts[5]
+    slide = presentation.slides.add_slide(bullet_slide_layout)
+    shapes = slide.shapes
+    shapes.title.text = remove_slide_number_from_heading(slide_json['heading'])
+
+    left = top = width = height = Inches(1)
+    graphic_frame = slide.shapes.add_chart(
+        _get_chart_type(slide_json['chart'].get('type')), left, top, width, height, chart_data
+    )
+
+    chart = graphic_frame.chart
+    chart.has_title = True
+    chart.chart_title.text_frame.text = slide_json['chart'].get('title', '')
+
+    if slide_json['chart'].get('type') != 'PIE':
+        chart.category_axis.has_title = True
+        chart.category_axis.axis_title.text_frame.text = slide_json['chart'].get('x_axis_label', '')
+        chart.value_axis.has_title = True
+        chart.value_axis.axis_title.text_frame.text = slide_json['chart'].get('y_axis_label', '')
+
+
+    return True
+
+
 def _handle_key_message(
         the_slide: pptx.slide.Slide,
         slide_json: dict,
@@ -1030,6 +1186,8 @@ def _get_slide_width_height_inches(presentation: pptx.Presentation) -> tuple[flo
     slide_height_inch = EMU_TO_INCH_SCALING_FACTOR * presentation.slide_height
 
     return slide_width_inch, slide_height_inch
+
+
 
 
 if __name__ == '__main__':

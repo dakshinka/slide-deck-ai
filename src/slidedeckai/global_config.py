@@ -199,6 +199,10 @@ class GlobalConfig:
             'file': _SRC_DIR / 'pptx_templates/Urban_monochrome.pptx',
             'caption': 'Marvel in a monochrome dream ⬜'
         },
+        'Sales Pitch': {
+            'file': _SRC_DIR / 'pptx_templates/sales_pitch.pptx',
+            'caption': 'A professional sales pitch template.'
+        },
     }
 
     # This is a long text, so not incorporated as a string in `strings.json`
