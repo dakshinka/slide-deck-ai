@@ -5,6 +5,7 @@ import logging
 
 import streamlit as st
 from pypdf import PdfReader
+import pandas as pd
 
 
 logger = logging.getLogger(__name__)
@@ -69,3 +70,35 @@ def validate_page_range(
         return start, None
 
     return start, end
+
+
+def get_csv_contents(
+        csv_file: st.runtime.uploaded_file_manager.UploadedFile,
+) -> str:
+    """
+    Extract the text contents from a CSV file.
+
+    Args:
+        csv_file: The uploaded CSV file.
+
+    Returns:
+        The contents as a string.
+    """
+    df = pd.read_csv(csv_file)
+    return df.to_string()
+
+
+def get_excel_contents(
+        excel_file: st.runtime.uploaded_file_manager.UploadedFile,
+) -> str:
+    """
+    Extract the text contents from an Excel file.
+
+    Args:
+        excel_file: The uploaded Excel file.
+
+    Returns:
+        The contents as a string.
+    """
+    df = pd.read_excel(excel_file)
+    return df.to_string()

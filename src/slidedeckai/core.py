@@ -82,7 +82,9 @@ class SlideDeckAI:
             api_key: str = None,
             pdf_path_or_stream=None,
             pdf_page_range=None,
-            template_idx: int = 0
+            template_idx: int = 0,
+            supporting_file=None,
+            info_source: str = 'Supporting Files Only'
     ):
         """
         Initialize the SlideDeckAI object.
@@ -109,6 +111,8 @@ class SlideDeckAI:
         self.api_key: str = api_key
         self.pdf_path_or_stream = pdf_path_or_stream
         self.pdf_page_range = pdf_page_range
+        self.supporting_file = supporting_file
+        self.info_source = info_source
         # Validate template_idx is within valid range
         num_templates = len(GlobalConfig.PPTX_TEMPLATE_FILES)
         self.template_idx: int = template_idx if 0 <= template_idx < num_templates else 0
@@ -153,6 +157,36 @@ class SlideDeckAI:
                 template = in_file.read()
         return template
 
+    def _perform_web_search(self) -> str:
+        """
+        Perform a web search based on the topic and return the content.
+
+        Returns:
+            The content from the web search as a string.
+        """
+        from .helpers import web_search as ws
+        return ws.search_and_scrape(self.topic)
+
+    def _get_additional_info(self) -> str:
+        """
+        Get additional information from PDF and supporting files.
+
+        Returns:
+            The additional information as a string.
+        """
+        additional_info = ''
+        if self.info_source in ('Supporting Files Only', 'Both'):
+            if self.pdf_path_or_stream:
+                additional_info += filem.get_pdf_contents(self.pdf_path_or_stream, self.pdf_page_range)
+            if self.supporting_file:
+                if self.supporting_file.type == 'text/csv':
+                    additional_info += filem.get_csv_contents(self.supporting_file)
+                elif self.supporting_file.type == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+                    additional_info += filem.get_excel_contents(self.supporting_file)
+        if self.info_source in ('Web Search Only', 'Both'):
+            additional_info += self._perform_web_search()
+        return additional_info
+
     def generate(self, progress_callback=None):
         """
         Generate the initial slide deck.
@@ -163,9 +197,7 @@ class SlideDeckAI:
         Returns:
             The path to the generated .pptx file.
         """
-        additional_info = ''
-        if self.pdf_path_or_stream:
-            additional_info = filem.get_pdf_contents(self.pdf_path_or_stream, self.pdf_page_range)
+        additional_info = self._get_additional_info()
 
         self.chat_history.add_user_message(self.topic)
         prompt_template = self._get_prompt_template(is_refinement=False)
@@ -180,7 +212,42 @@ class SlideDeckAI:
         self.last_response = text_helper.get_clean_json(response)
         self.chat_history.add_ai_message(self.last_response)
 
+        parsed_data = json5.loads(self.last_response)
+        for i, slide in enumerate(parsed_data['slides']):
+            if 'layout' in slide:
+                parsed_data['slides'][i] = self._generate_complex_slide(slide, progress_callback)
+
+        self.last_response = json5.dumps(parsed_data)
+
         return self._generate_slide_deck(self.last_response)
+
+    def _generate_complex_slide(self, slide_json: dict, progress_callback=None) -> dict:
+        """
+        Generate a complex slide with multiple content boxes.
+
+        Args:
+            slide_json: The JSON data for the slide.
+            progress_callback: Optional callback function to report progress.
+
+        Returns:
+            The updated slide JSON data.
+        """
+        layouts_path = pathlib.Path(__file__).parent / 'layouts.json'
+        with open(layouts_path) as f:
+            layouts = json5.load(f)
+
+        layout = next((l for l in layouts if l['name'] == slide_json['layout']), None)
+        if not layout:
+            return slide_json
+
+        slide_json['content'] = {}
+        for box in layout['boxes']:
+            prompt = f"Generate content for the following box in a slide:\n\n{json5.dumps(box, indent=4)}"
+            llm = self._initialize_llm()
+            response = _stream_llm_response(llm, prompt, progress_callback)
+            slide_json['content'][box['name']] = response
+
+        return slide_json
 
     def revise(self, instructions, progress_callback=None):
         """
@@ -211,9 +278,7 @@ class SlideDeckAI:
             for idx, msg in enumerate(self.chat_history.messages) if msg.role == 'user'
         ]
 
-        additional_info = ''
-        if self.pdf_path_or_stream:
-            additional_info = filem.get_pdf_contents(self.pdf_path_or_stream, self.pdf_page_range)
+        additional_info = self._get_additional_info()
 
         formatted_template = prompt_template.format(
             instructions='\n'.join(list_of_msgs),

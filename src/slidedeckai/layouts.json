@@ -1,0 +1,55 @@
+[
+    {
+        "name": "Complex Layout 1",
+        "boxes": [
+            {
+                "name": "Key Management",
+                "type": "table",
+                "left": 0.5,
+                "top": 0.5,
+                "width": 3,
+                "height": 2
+            },
+            {
+                "name": "Company Description",
+                "type": "text",
+                "left": 4,
+                "top": 0.5,
+                "width": 5.5,
+                "height": 2
+            },
+            {
+                "name": "Key Financials",
+                "type": "table",
+                "left": 0.5,
+                "top": 3,
+                "width": 3,
+                "height": 2
+            },
+            {
+                "name": "Top 10 Shareholders",
+                "type": "table",
+                "left": 4,
+                "top": 3,
+                "width": 5.5,
+                "height": 2
+            },
+            {
+                "name": "Top 5 Competitors",
+                "type": "text",
+                "left": 0.5,
+                "top": 5.5,
+                "width": 3,
+                "height": 2
+            },
+            {
+                "name": "Stock Price",
+                "type": "chart",
+                "left": 4,
+                "top": 5.5,
+                "width": 5.5,
+                "height": 2
+            }
+        ]
+    }
+]

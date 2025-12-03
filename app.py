@@ -39,6 +39,7 @@ IS_IT_REFINEMENT = 'is_it_refinement'
 ADDITIONAL_INFO = 'additional_info'
 PDF_FILE_KEY = 'pdf_file'
 API_INPUT_KEY = 'api_key_input'
+SUPPORTING_FILE_KEY = 'supporting_file'
 
 TEXTS = list(GlobalConfig.PPTX_TEMPLATE_FILES.keys())
 CAPTIONS = [GlobalConfig.PPTX_TEMPLATE_FILES[x]['caption'] for x in TEXTS]
@@ -185,6 +186,7 @@ def reset_chat_history():
     st.session_state.pop(IS_IT_REFINEMENT, None)
     st.session_state.pop(ADDITIONAL_INFO, None)
     st.session_state.pop(PDF_FILE_KEY, None)
+    st.session_state.pop(SUPPORTING_FILE_KEY, None)
     
     # Remove previously generated temp PPTX file
     temp_pptx_path = st.session_state.pop(DOWNLOAD_FILE_KEY, None)
@@ -208,12 +210,27 @@ with st.sidebar:
             reset_chat_history()  # Reset the chat history when the button is clicked
     
     # The PPT templates
-    pptx_template = st.sidebar.radio(
+    pptx_template = st.sidebar.selectbox(
         '1: Select a presentation template:',
         TEXTS,
-        captions=CAPTIONS,
-        horizontal=True
+        index=0
     )
+
+    # File uploader for supporting documents
+    uploaded_supporting_file = st.sidebar.file_uploader(
+        "2: Upload a supporting file (optional)",
+        type=['csv', 'xlsx']
+    )
+    if uploaded_supporting_file:
+        st.session_state[SUPPORTING_FILE_KEY] = uploaded_supporting_file
+
+    # Information source selection
+    info_source = st.sidebar.selectbox(
+        '3: Select information source:',
+        ('Supporting Files Only', 'Web Search Only', 'Both'),
+        index=0
+    )
+    st.session_state['info_source'] = info_source
 
     if RUN_IN_OFFLINE_MODE:
         llm_provider_to_use = st.text_input(
@@ -432,6 +449,8 @@ def set_up_chat_ui():
                 pdf_page_range=(
                     st.session_state.get('start_page'), st.session_state.get('end_page')
                 ),
+                supporting_file=st.session_state.get(SUPPORTING_FILE_KEY),
+                info_source=st.session_state.get('info_source'),
             )
             st.session_state[SLIDE_GENERATOR] = slide_generator
 
@@ -548,6 +567,7 @@ def _display_download_button(file_path: pathlib.Path):
             file_name='Presentation.pptx',
             key=datetime.datetime.now()
         )
+
 
 
 if __name__ == '__main__':

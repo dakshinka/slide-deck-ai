@@ -6,6 +6,8 @@ import re
 import urllib3
 from typing import Tuple, Union, Iterator, Optional
 
+from langchain_community.utilities import GoogleSearchAPIWrapper
+from langchain_community.document_loaders import WebBaseLoader
 
 from ..global_config import GlobalConfig
 
@@ -285,6 +287,39 @@ def get_litellm_llm(
 
 # Keep the old function name for backward compatibility
 get_langchain_llm = get_litellm_llm
+
+
+def google_search(query: str) -> dict:
+    """
+    Perform a Google search.
+
+    Args:
+        query: The search query.
+
+    Returns:
+        The search results as a dictionary.
+    """
+    import os
+    if not os.environ.get("GOOGLE_API_KEY") or not os.environ.get("GOOGLE_CSE_ID"):
+        logger.warning("Google Search API keys not configured. Skipping web search.")
+        return {}
+    search = GoogleSearchAPIWrapper()
+    return search.results(query, 1)
+
+
+def view_text_website(url: str) -> str:
+    """
+    Fetch the content of a website as plain text.
+
+    Args:
+        url: The URL of the website to fetch.
+
+    Returns:
+        The content of the website as a string.
+    """
+    loader = WebBaseLoader(url)
+    docs = loader.load()
+    return docs[0].page_content
 
 
 if __name__ == '__main__':
